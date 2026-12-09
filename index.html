@@ -8,6 +8,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Calorie Counter</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.bunny.net">
 <link rel="stylesheet" href="https://fonts.bunny.net/css?family=bricolage-grotesque:500,700,800&display=swap">
 <style>
@@ -18,11 +21,16 @@
     --display: "Bricolage Grotesque", ui-rounded, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-mode=light]) {
       --bg: #100F0E; --card: #1B1A18; --ink: #F3EFE8; --muted: #9A958B; --line: #2C2A26; --field: #262421;
       --accent: #C5F25C; --on-accent: #14170A; --accent-soft: #27311A;
       --carb: #F0B24F; --protein: #F08468; --fat: #7CA6F2; --burn: #F59A57; --over: #FF6B5A; --warn-soft: #3A2318;
     }
+  }
+  :root[data-mode=dark] {
+      --bg: #100F0E; --card: #1B1A18; --ink: #F3EFE8; --muted: #9A958B; --line: #2C2A26; --field: #262421;
+      --accent: #C5F25C; --on-accent: #14170A; --accent-soft: #27311A;
+      --carb: #F0B24F; --protein: #F08468; --fat: #7CA6F2; --burn: #F59A57; --over: #FF6B5A; --warn-soft: #3A2318;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html { background: var(--bg); }
@@ -132,6 +140,7 @@
   .rowi input::placeholder { color: var(--muted); font-weight: 400; }
   .rowi input:focus, .rowi select:focus { outline: none; color: var(--accent); }
   #targetRows input { width: 84px; }
+  .seg.three { grid-template-columns: repeat(3, 1fr); margin: 0; width: 196px; flex: none; }
   .rowbtn { width: 100%; text-align: left; font-weight: 600; color: var(--accent); min-height: 40px; }
   .switch { appearance: none; -webkit-appearance: none; flex: none; width: 48px; height: 28px; border-radius: 14px; background: var(--line); position: relative; cursor: pointer; transition: background .2s; margin: 0; }
   .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 11px; background: #fff; transition: transform .2s; }
@@ -297,10 +306,11 @@
 
     <div class="group-title">Appearance</div>
     <div class="card rows">
+      <div class="rowi"><span>Theme</span><div class="seg three" id="modeSeg"><button type="button" data-mode="auto">Auto</button><button type="button" data-mode="light">Light</button><button type="button" data-mode="dark">Dark</button></div></div>
       <div class="rowi"><button class="rowbtn" id="bgPick">Choose background picture</button><input type="file" id="bgFile" accept="image/*" hidden></div>
       <div class="rowi" hidden><button class="rowbtn" id="bgRemove">Remove picture</button></div>
     </div>
-    <p class="small muted" id="bgMsg" style="margin:10px 6px 0">The app picks its colours from your picture.</p>
+    <p class="small muted" id="bgMsg" style="margin:10px 6px 0">Auto follows your phone, or your picture if you set one. The app picks its colours from the picture.</p>
 
     <div class="group-title">Your data</div>
     <div class="card rows">
@@ -841,22 +851,53 @@
     }
   };
 
-  // ---------- appearance: background picture + colours picked from it ----------
-  const BG_STORE = 'calorie-counter-bg';
-  let appliedVars = [];
-  function applyTheme(t) {
-    const root = document.documentElement;
-    appliedVars.forEach(k => root.style.removeProperty(k)); appliedVars = [];
-    root.classList.toggle('has-bg', !!t);
-    root.style.colorScheme = t ? (t.dark ? 'dark' : 'light') : '';
-    $('bgImg').style.backgroundImage = t ? `url("${t.img}")` : '';
-    document.querySelectorAll('meta[name=theme-color]').forEach((m, i) => { m.content = t ? t.vars['--solid'] : ['#F2EEE6', '#100F0E'][i]; });
-    if (t) for (const k in t.vars) { root.style.setProperty(k, t.vars[k]); appliedVars.push(k); }
-    $('bgRemove').parentElement.hidden = !t;
+  // ---------- appearance: light/dark switch, background picture, colours picked from it ----------
+  const BG_STORE = 'calorie-counter-bg', MODE_STORE = 'calorie-counter-mode';
+  const sysDark = matchMedia('(prefers-color-scheme: dark)');
+  let mode = 'auto', pic = null, appliedVars = [];
+  try { const m = localStorage.getItem(MODE_STORE); if (m === 'light' || m === 'dark') mode = m; } catch (e) {}
+
+  function varsFor(p, dark) {
+    const base = p.base, acc = p.acc, grey = p.grey, k = grey ? 0 : 1;
+    const hsl = (h, sat, li, a) => `hsl(${h} ${Math.round(sat)}% ${li}%${a == null ? '' : ' / ' + a})`;
+    return dark ? {
+      '--bg': hsl(base, 25 * k, 7), '--card': hsl(base, 22 * k, 12, .72), '--solid': hsl(base, 22 * k, 12),
+      '--ink': hsl(base, 20 * k, 95), '--muted': hsl(base, 12 * k, 74), '--line': hsl(base, 20 * k, 85, .14), '--field': hsl(base, 20 * k, 85, .1),
+      '--accent': grey ? hsl(0, 0, 92) : hsl(acc, 85, 68), '--on-accent': hsl(acc, 40 * k, 10), '--accent-soft': hsl(acc, 60 * k, 50, .28),
+      '--scrim': hsl(base, 25 * k, 7, p.dark ? .5 : .68),
+      '--carb': '#F0B24F', '--protein': '#F08468', '--fat': '#7CA6F2', '--burn': '#F59A57', '--over': '#FF6B5A', '--warn-soft': '#3A2318',
+    } : {
+      '--bg': hsl(base, 30 * k, 93), '--card': hsl(base, 40 * k, 98, .78), '--solid': hsl(base, 40 * k, 97),
+      '--ink': hsl(base, 25 * k, 10), '--muted': hsl(base, 10 * k, 34), '--line': hsl(base, 20 * k, 20, .12), '--field': hsl(base, 20 * k, 20, .07),
+      '--accent': grey ? hsl(0, 0, 14) : hsl(acc, 70, 32), '--on-accent': '#FFFFFF', '--accent-soft': hsl(acc, 60 * k, 45, .2),
+      '--scrim': hsl(base, 30 * k, 93, p.dark ? .68 : .45),
+      '--carb': '#D9912B', '--protein': '#C8553D', '--fat': '#3F74C9', '--burn': '#D9662B', '--over': '#C93A2B', '--warn-soft': '#F8E3D6',
+    };
   }
 
-  // Works out a theme from the picture's pixels: light or dark from its brightness,
-  // neutrals tinted with its most common hue, accent from its most vivid hue.
+  function applyAppearance() {
+    const root = document.documentElement;
+    const dark = mode === 'dark' || (mode === 'auto' && (pic ? pic.dark : sysDark.matches));
+    appliedVars.forEach(k => root.style.removeProperty(k)); appliedVars = [];
+    if (mode === 'auto') root.removeAttribute('data-mode'); else root.dataset.mode = mode;
+    root.classList.toggle('has-bg', !!pic);
+    root.style.colorScheme = dark ? 'dark' : 'light';
+    $('bgImg').style.backgroundImage = pic ? `url("${pic.img}")` : '';
+    let bar = dark ? '#100F0E' : '#F2EEE6';
+    if (pic) { const vars = varsFor(pic, dark); for (const k in vars) { root.style.setProperty(k, vars[k]); appliedVars.push(k); } bar = vars['--bg']; }
+    document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = bar; });
+    $('bgRemove').parentElement.hidden = !pic;
+    $('modeSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+  }
+  sysDark.addEventListener('change', applyAppearance);
+  $('modeSeg').querySelectorAll('button').forEach(b => b.onclick = () => {
+    mode = b.dataset.mode;
+    try { if (mode === 'auto') localStorage.removeItem(MODE_STORE); else localStorage.setItem(MODE_STORE, mode); } catch (e) {}
+    applyAppearance();
+  });
+
+  // Reads the picture's pixels: is it dark or light, its most common hue (for neutrals)
+  // and its most vivid hue (for the accent).
   function themeFrom(px) {
     const hueW = new Array(36).fill(0), vivW = new Array(36).fill(0);
     let lum = 0, chroma = 0, n = 0;
@@ -864,37 +905,30 @@
       const r = px[i] / 255, g = px[i + 1] / 255, b = px[i + 2] / 255;
       const max = Math.max(r, g, b), min = Math.min(r, g, b), c = max - min, l = (max + min) / 2;
       if (c > 0) {
-        let h = max === r ? ((g - b) / c) % 6 : max === g ? (b - r) / c + 2 : (r - g) / c + 4;
+        const h = max === r ? ((g - b) / c) % 6 : max === g ? (b - r) / c + 2 : (r - g) / c + 4;
         const bin = Math.floor(((h * 60 + 360) % 360) / 10) % 36;
         hueW[bin] += c; if (l > .25 && l < .8) vivW[bin] += c * c;
       }
       lum += .2126 * r + .7152 * g + .0722 * b; chroma += c; n++;
     }
-    lum /= n; chroma /= n;
     const top = a => a.indexOf(Math.max(...a)) * 10 + 5;
-    const base = top(hueW), acc = top(vivW), grey = chroma < .05, dark = lum < .5, k = grey ? 0 : 1;
-    const hsl = (h, sat, li, a) => `hsl(${h} ${Math.round(sat)}% ${li}%${a == null ? '' : ' / ' + a})`;
-    const vars = dark ? {
-      '--bg': hsl(base, 25 * k, 7), '--card': hsl(base, 22 * k, 12, .72), '--solid': hsl(base, 22 * k, 12),
-      '--ink': hsl(base, 20 * k, 95), '--muted': hsl(base, 12 * k, 74), '--line': hsl(base, 20 * k, 85, .14), '--field': hsl(base, 20 * k, 85, .1),
-      '--accent': grey ? hsl(0, 0, 92) : hsl(acc, 85, 68), '--on-accent': hsl(acc, 40 * k, 10), '--accent-soft': hsl(acc, 60 * k, 50, .28),
-      '--scrim': hsl(base, 25 * k, 7, .5),
-      '--carb': '#F0B24F', '--protein': '#F08468', '--fat': '#7CA6F2', '--burn': '#F59A57', '--over': '#FF6B5A', '--warn-soft': '#3A2318',
-    } : {
-      '--bg': hsl(base, 30 * k, 93), '--card': hsl(base, 40 * k, 98, .78), '--solid': hsl(base, 40 * k, 97),
-      '--ink': hsl(base, 25 * k, 10), '--muted': hsl(base, 10 * k, 34), '--line': hsl(base, 20 * k, 20, .12), '--field': hsl(base, 20 * k, 20, .07),
-      '--accent': grey ? hsl(0, 0, 14) : hsl(acc, 70, 32), '--on-accent': '#FFFFFF', '--accent-soft': hsl(acc, 60 * k, 45, .2),
-      '--scrim': hsl(base, 30 * k, 93, .45),
-      '--carb': '#D9912B', '--protein': '#C8553D', '--fat': '#3F74C9', '--burn': '#D9662B', '--over': '#C93A2B', '--warn-soft': '#F8E3D6',
-    };
-    return { dark, vars };
+    return { base: top(hueW), acc: top(vivW), grey: chroma / n < .05, dark: lum / n < .5 };
   }
 
   try {
     const t = JSON.parse(localStorage.getItem(BG_STORE));
-    const okVal = v => /^(hsl\([\d .%/]+\)|#[0-9A-Fa-f]{6})$/.test(v);
-    if (t && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(t.img) && t.vars && Object.keys(t.vars).every(k => /^--[a-z-]+$/.test(k) && okVal(t.vars[k]))) applyTheme(t);
+    if (t && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(t.img)) {
+      if (t.vars) {   // saved by the first version of this feature
+        const hue = v => { const m = /^hsl\((\d+) (\d+)%/.exec(v || ''); return m ? [+m[1], +m[2]] : [0, 0]; };
+        const [bh, bs] = hue(t.vars['--bg']), [ah] = hue(t.vars['--accent']);
+        pic = { img: t.img, base: bh, acc: ah, grey: bs === 0, dark: !!t.dark };
+      } else {
+        const hueOk = v => Number.isFinite(v) && v >= 0 && v < 360;
+        if (hueOk(t.base) && hueOk(t.acc)) pic = { img: t.img, base: t.base, acc: t.acc, grey: !!t.grey, dark: !!t.dark };
+      }
+    }
   } catch (e) {}
+  applyAppearance();
 
   $('bgPick').onclick = () => $('bgFile').click();
   $('bgFile').onchange = async e => {
@@ -916,13 +950,13 @@
         theme.img = c.toDataURL('image/jpeg', q);
         try { localStorage.setItem(BG_STORE, JSON.stringify(theme)); saved = true; break; } catch (err) {}
       }
-      applyTheme(theme);
+      pic = theme; applyAppearance();
       $('bgMsg').textContent = saved ? 'Background set, with colours picked from your picture.' : 'Background set for now, but the picture was too large to keep on this device.';
     } catch (err) { $('bgMsg').textContent = "That file couldn't be read as a picture."; }
   };
   $('bgRemove').onclick = () => {
     try { localStorage.removeItem(BG_STORE); } catch (e) {}
-    applyTheme(null); $('bgMsg').textContent = 'Picture removed. Back to the standard colours.';
+    pic = null; applyAppearance(); $('bgMsg').textContent = 'Picture removed. Back to the standard colours.';
   };
 
   render();
