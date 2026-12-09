@@ -7,6 +7,8 @@
 <meta name="theme-color" content="#100F0E" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Calories">
 <title>Calorie Counter</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -41,6 +43,8 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   [hidden] { display: none !important; }
   :root { color-scheme: light dark; --solid: var(--card); }
+  #statusShade { position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); z-index: 4; display: none; background: var(--ink); opacity: .82; }
+  @media (display-mode: standalone) { .light-ui #statusShade { display: block; } }
   #bgImg, #bgScrim { position: fixed; inset: 0; z-index: -1; display: none; }
   #bgImg { background: center / cover no-repeat; }
   .has-bg #bgImg, .has-bg #bgScrim { display: block; }
@@ -219,7 +223,7 @@
 </style>
 </head>
 <body>
-<div id="bgImg"></div><div id="bgScrim"></div>
+<div id="bgImg"></div><div id="bgScrim"></div><div id="statusShade"></div>
 <div id="app">
 
   <!-- ================= Diary ================= -->
@@ -956,6 +960,7 @@
     appliedVars.forEach(k => root.style.removeProperty(k)); appliedVars = [];
     if (mode === 'auto') root.removeAttribute('data-mode'); else root.dataset.mode = mode;
     root.classList.toggle('has-bg', !!pic);
+    root.classList.toggle('light-ui', !dark);
     root.style.colorScheme = dark ? 'dark' : 'light';
     $('bgImg').style.backgroundImage = pic ? `url("${pic.img}")` : '';
     let bar = dark ? '#100F0E' : '#F2EEE6';
