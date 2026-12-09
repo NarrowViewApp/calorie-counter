@@ -133,6 +133,15 @@
         <label>Values below are<select id="fBasis"><option value="total">for the whole portion</option><option value="100">per 100 g</option></select></label>
         <label>Calories (kcal)<input id="fKcal" type="number" min="0" step="any" inputmode="decimal" required></label>
       </div>
+      <div class="row muted" style="margin-top:10px">
+        <span>Ate part of a pack? I ate</span>
+        <input id="pN" type="number" min="0" step="any" inputmode="decimal" style="width:60px" aria-label="Number eaten">
+        <span>of</span>
+        <input id="pM" type="number" min="0" step="any" inputmode="decimal" style="width:60px" aria-label="Number in pack">
+        <span>in a pack weighing</span>
+        <input id="pG" type="number" min="0" step="any" inputmode="decimal" style="width:80px" aria-label="Pack weight in grams">
+        <span>g</span>
+      </div>
       <div class="grid tight" style="margin-top:10px">
         <label>Protein g<input data-n="protein" type="number" min="0" step="any" inputmode="decimal"></label>
         <label>Carbs g<input data-n="carbs" type="number" min="0" step="any" inputmode="decimal"></label>
@@ -409,11 +418,23 @@
     e.preventDefault();
     const amt = num($('fAmt').value), per100 = $('fBasis').value === '100';
     if (per100 && !amt) { $('foodMsg').textContent = 'Enter the amount you ate in grams.'; $('fAmt').focus(); return; }
-    const k = per100 ? amt / 100 : 1;
-    const food = { name: $('fName').value.trim() || 'Food', grams: amt, kcal: num($('fKcal').value) * k };
+    const pn = num($('pN').value), pm = num($('pM').value);
+    const frac = pn && pm ? pn / pm : 1;
+    if (per100 && pn && pm && !num($('pG').value)) { $('foodMsg').textContent = 'Add the pack weight from the label so your share can be worked out.'; $('pG').focus(); return; }
+    const k = per100 ? amt / 100 : frac;
+    const food = { name: $('fName').value.trim() || 'Food', grams: per100 ? amt : amt * frac, kcal: num($('fKcal').value) * k };
     document.querySelectorAll('[data-n]').forEach(i => food[i.dataset.n] = num(i.value) * k);
     day().foods.push(food); save(); e.target.reset(); $('foodMsg').textContent = ''; render();
   };
+  const packHelp = () => {
+    const pn = num($('pN').value), pm = num($('pM').value), pg = num($('pG').value);
+    if (!pn || !pm) return;
+    if ($('fBasis').value === '100') {
+      if (pg) { $('fAmt').value = r1(pg * pn / pm); $('foodMsg').textContent = `That's ${r1(pg * pn / pm)} g.`; }
+      else $('foodMsg').textContent = 'Add the pack weight from the label so your share can be worked out.';
+    } else $('foodMsg').textContent = `Will log ${r1(pn / pm * 100)}% of the values entered.`;
+  };
+  ['pN', 'pM', 'pG', 'fBasis'].forEach(id => $(id).addEventListener('input', packHelp));
   $('foodForm').onreset = () => { $('foodMsg').textContent = ''; };
 
   $('burnForm').onsubmit = e => {
@@ -474,7 +495,7 @@
     if (!/^\d{6,14}$/.test(code)) { busy = false; return; }
     $('scanMsg').textContent = `Looking up ${code}…`;
     try {
-      const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,brands,nutriments,serving_quantity`);
+      const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,brands,nutriments,serving_quantity,product_quantity`);
       const data = await res.json();
       if (data.status !== 1 || !data.product) throw new Error('missing');
       const p = data.product, n = p.nutriments || {};
@@ -482,11 +503,12 @@
       $('fName').value = [p.brands ? String(p.brands).split(',')[0].trim() : '', p.product_name || ''].filter(Boolean).join(' ') || `Product ${code}`;
       $('fBasis').value = '100';
       $('fAmt').value = num(p.serving_quantity) || 100;
+      $('pN').value = ''; $('pM').value = ''; $('pG').value = num(p.product_quantity) || '';
       $('fKcal').value = kcal != null ? r1(kcal) : '';
       const map = { protein: 'proteins_100g', carbs: 'carbohydrates_100g', fat: 'fat_100g', fibre: 'fiber_100g', sugar: 'sugars_100g', satfat: 'saturated-fat_100g', salt: 'salt_100g' };
       document.querySelectorAll('[data-n]').forEach(i => { const v = n[map[i.dataset.n]]; i.value = v != null ? r1(v) : ''; });
       dlg.close();
-      $('foodMsg').textContent = kcal != null ? 'Found it. Check the amount you ate, then press Add food.' : 'Found the product, but it has no calorie data. Fill it in from the label.';
+      $('foodMsg').textContent = kcal != null ? 'Found it. Enter the grams you ate, or fill in "I ate 1 of 4" below, then press Add food.' : 'Found the product, but it has no calorie data. Fill it in from the label.';
       $('fAmt').focus(); $('fAmt').select();
       $('foodForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (e) {
