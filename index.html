@@ -965,7 +965,9 @@
     $('bgImg').style.backgroundImage = pic ? `url("${pic.img}")` : '';
     let bar = dark ? '#100F0E' : '#F2EEE6';
     if (pic) { const vars = varsFor(pic, dark); for (const k in vars) { root.style.setProperty(k, vars[k]); appliedVars.push(k); } bar = vars['--bg']; }
-    document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = bar; });
+    // Android colours its status bar from this; give it a plain #rrggbb value, which every browser accepts.
+    try { const cx = document.createElement('canvas').getContext('2d'); cx.fillStyle = bar; if (/^#[0-9a-f]{6}$/i.test(cx.fillStyle)) bar = cx.fillStyle; } catch (e) {}
+    document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.removeAttribute('media'); m.content = bar; });
     $('bgRemove').parentElement.hidden = !pic;
     $('modeSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
   }
