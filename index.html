@@ -82,6 +82,14 @@
   .btn { height: 44px; padding: 0 18px; border-radius: 22px; background: var(--accent); color: var(--on-accent); font-weight: 700; white-space: nowrap; }
   .btn.block { width: 100%; height: 52px; border-radius: 26px; font-size: 16px; }
 
+  .weight { display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 18px; }
+  .weight > div { flex: 1; min-width: 0; }
+  .weight b { font: 700 22px var(--display); letter-spacing: -0.02em; margin-right: 8px; }
+  .btn.quiet { background: var(--field); color: var(--ink); }
+  .stepper { display: grid; grid-template-columns: 56px 1fr 56px; gap: 10px; align-items: center; }
+  .stepper button { height: 56px; border-radius: 18px; background: var(--field); font-size: 26px; line-height: 1; }
+  .stepper input { height: 72px; border: 0; border-radius: 18px; background: var(--field); text-align: center; font: 800 34px var(--display); color: var(--ink); width: 100%; min-width: 0; }
+
   /* hero */
   .hero { padding: 20px 18px 18px; }
   .hero-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; }
@@ -250,6 +258,11 @@
       <div class="macros" id="macros"></div>
     </section>
 
+    <section class="card weight">
+      <div><div class="eyebrow">Weight</div><b id="wNow">Not set</b><span class="small muted" id="wSub"></span></div>
+      <button class="btn quiet" id="wBtn">Update</button>
+    </section>
+
     <div id="meals"></div>
 
     <section class="card nutri">
@@ -386,6 +399,23 @@
   </div>
 </dialog>
 
+<!-- ================= Weight sheet ================= -->
+<dialog class="sheet" id="weightSheet">
+  <div class="sheet-in">
+    <div class="grab"></div>
+    <div class="sheet-head"><h2>Update weight</h2><button class="x" data-close aria-label="Close">×</button></div>
+    <form id="weightForm" autocomplete="off">
+      <div class="stepper">
+        <button type="button" id="wDown" aria-label="Down 0.1 kg">−</button>
+        <input id="wInput" type="number" min="30" max="400" step="0.1" inputmode="decimal" required aria-label="Weight in kg" placeholder="kg">
+        <button type="button" id="wUp" aria-label="Up 0.1 kg">+</button>
+      </div>
+      <p class="small muted" style="text-align:center;margin:10px 0 0">Kilograms. Your calorie target updates to match.</p>
+      <div class="sticky"><button class="btn block" type="submit">Save weight</button></div>
+    </form>
+  </div>
+</dialog>
+
 <!-- ================= Scanner ================= -->
 <dialog id="scanDlg">
   <div class="wrap">
@@ -424,7 +454,7 @@
 
   // ---------- state ----------
   const STORE = 'calorie-counter-v1';
-  let state = { profile: { sex: 'f', age: '', height: '', weight: '', activity: '1.375', goalWeight: '', goalDate: '', pmos: false, endo: false, eatBack: false }, custom: {}, days: {} };
+  let state = { profile: { sex: 'f', age: '', height: '', weight: '', activity: '1.375', goalWeight: '', goalDate: '', pmos: false, endo: false, eatBack: false }, custom: {}, days: {}, weights: {} };
   try { const s = JSON.parse(localStorage.getItem(STORE)); if (s) state = { ...state, ...s, profile: { ...state.profile, ...s.profile } }; } catch (e) {}
   const save = () => {
     const out = $('saveState');
@@ -542,6 +572,18 @@
     $('ring').classList.toggle('over', left < 0);
     $('setupBanner').hidden = !!pl;
 
+    // weight card
+    const w = num(state.profile.weight), gw = num(state.profile.goalWeight);
+    $('wNow').textContent = w ? `${r1(w)} kg` : 'Not set';
+    const bits = [];
+    if (w && gw) bits.push(w > gw ? `${r1(w - gw)} kg to go` : 'Goal reached');
+    const log = Object.keys(state.weights || {}).sort();
+    if (w && log.length > 1) {
+      const first = state.weights[log[0]], ch = r1(w - first);
+      if (ch) bits.push(`${ch < 0 ? 'down' : 'up'} ${Math.abs(ch)} kg since ${parseDay(log[0]).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`);
+    }
+    $('wSub').textContent = bits.join(' · ');
+
     const total = k => d.foods.reduce((s, f) => s + (f[k] || 0), 0);
     const macros = $('macros'); macros.replaceChildren();
     const nutrients = $('nutrients'); nutrients.replaceChildren();
@@ -645,6 +687,25 @@
     if (isCheck) i.checked = !!state.profile[k]; else i.value = state.profile[k];
     i.addEventListener(isCheck || i.tagName === 'SELECT' ? 'change' : 'input', () => { state.profile[k] = isCheck ? i.checked : i.value; save(); render(); });
   });
+
+  // ---------- weight ----------
+  $('wBtn').onclick = () => { $('wInput').value = num(state.profile.weight) || ''; $('weightSheet').showModal(); };
+  const nudge = d => { const v = num($('wInput').value) || num(state.profile.weight) || 70; $('wInput').value = r1(Math.max(30, v + d)); };
+  $('wDown').onclick = () => nudge(-0.1);
+  $('wUp').onclick = () => nudge(0.1);
+  $('weightForm').onsubmit = e => {
+    e.preventDefault();
+    const v = r1(num($('wInput').value));
+    if (v < 30 || v > 400) return;
+    const prev = num(state.profile.weight), today = todayKey();
+    if (!state.weights) state.weights = {};
+    // keep the weight you started from, so progress can be shown
+    if (prev && !Object.keys(state.weights).length && prev !== v) { const y = new Date(); y.setDate(y.getDate() - 1); state.weights[dayKey(y)] = prev; }
+    state.weights[today] = v;
+    state.profile.weight = String(v);
+    document.querySelector('[data-p=weight]').value = v;
+    save(); $('weightSheet').close(); render();
+  };
 
   // ---------- add food ----------
   let meal = 'snacks';
@@ -832,7 +893,8 @@
       const d = raw && raw.app === 'calorie-counter' ? raw.data : null;
       if (!d || typeof d.days !== 'object' || typeof d.profile !== 'object') throw new Error('bad');
       const str = v => String(v == null ? '' : v).slice(0, 200);
-      const clean = { profile: { ...state.profile }, custom: {}, days: {} };
+      const clean = { profile: { ...state.profile }, custom: {}, days: {}, weights: {} };
+      if (d.weights && typeof d.weights === 'object') for (const key in d.weights) if (/^\d{4}-\d{2}-\d{2}$/.test(key) && num(d.weights[key])) clean.weights[key] = num(d.weights[key]);
       for (const k in state.profile) if (k in d.profile) clean.profile[k] = typeof state.profile[k] === 'boolean' ? !!d.profile[k] : str(d.profile[k]);
       for (const k of ['kcal', ...NUTRIENTS.map(n => n.k)]) if (d.custom && d.custom[k]) clean.custom[k] = str(d.custom[k]);
       for (const key in d.days) {
