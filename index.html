@@ -154,8 +154,9 @@
       <div class="row" style="margin-top:12px">
         <button class="primary" type="submit">Add food</button>
         <button type="reset">Clear</button>
-        <span class="muted" id="foodMsg"></span>
+        <b id="fPreview"></b>
       </div>
+      <p class="muted" id="foodMsg" style="margin:8px 0 0"></p>
     </form>
   </section>
 
@@ -454,7 +455,14 @@
     } else $('foodMsg').textContent = `Will log ${r1(pn / pm * 100)}% of the values entered.`;
   };
   ['pN', 'pM', 'pG', 'fBasis'].forEach(id => $(id).addEventListener('input', packHelp));
-  $('foodForm').onreset = () => { $('foodMsg').textContent = ''; };
+  const preview = () => {
+    const kcal = num($('fKcal').value), amt = num($('fAmt').value), per100 = $('fBasis').value === '100';
+    const pn = num($('pN').value), pm = num($('pM').value);
+    const k = per100 ? amt / 100 : (pn && pm ? pn / pm : 1);
+    $('fPreview').textContent = kcal ? `Will log ${round(kcal * k)} kcal${per100 && amt ? ` (${r1(amt)} g)` : ''}` : '';
+  };
+  $('foodForm').addEventListener('input', preview);
+  $('foodForm').onreset = () => { $('foodMsg').textContent = ''; setTimeout(preview); };
 
   $('burnForm').onsubmit = e => {
     e.preventDefault();
@@ -532,14 +540,16 @@
       const kcal = n['energy-kcal_100g'] != null ? n['energy-kcal_100g'] : (n['energy_100g'] != null ? n['energy_100g'] / 4.184 : null);
       $('fName').value = [p.brands ? String(p.brands).split(',')[0].trim() : '', p.product_name || ''].filter(Boolean).join(' ') || `Product ${code}`;
       $('fBasis').value = '100';
-      $('fAmt').value = num(p.serving_quantity) || 100;
+      const serving = num(p.serving_quantity);
+      $('fAmt').value = serving || 100;
       const pack = parsePack(p.quantity);
       $('pN').value = ''; $('pM').value = pack.count || ''; $('pG').value = num(p.product_quantity) || pack.grams || '';
       $('fKcal').value = kcal != null ? r1(kcal) : '';
       const map = { protein: 'proteins_100g', carbs: 'carbohydrates_100g', fat: 'fat_100g', fibre: 'fiber_100g', sugar: 'sugars_100g', satfat: 'saturated-fat_100g', salt: 'salt_100g' };
       document.querySelectorAll('[data-n]').forEach(i => { const v = n[map[i.dataset.n]]; i.value = v != null ? r1(v) : ''; });
       dlg.close();
-      $('foodMsg').textContent = kcal != null ? 'Found it. Enter the grams you ate, or fill in "I ate 1 of 4" below, then press Add food.' : 'Found the product, but it has no calorie data. Fill it in from the label.';
+      $('foodMsg').textContent = kcal != null ? (serving ? `Found it. The amount is set to one serving (${r1(serving)} g); the nutrition boxes show values per 100 g. Change the amount if you ate more or less.` : 'Found it. Enter the grams you ate, or fill in "I ate 1 of 4", then press Add food.') : 'Found the product, but it has no calorie data. Fill it in from the label.';
+      preview();
       $('fAmt').focus(); $('fAmt').select();
       $('foodForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (e) {
