@@ -359,14 +359,15 @@
         <label class="f">Calories are<select id="fBasis"><option value="total">for what I ate</option><option value="100">per 100 g</option></select></label>
       </div>
       <div class="g2">
-        <label class="f">Amount eaten<input id="fAmt" type="number" min="0" step="any" inputmode="decimal" placeholder="g or ml"></label>
+        <label class="f">Amount<input id="fAmt" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label class="f">Measured in<select id="fUnit"><option value="g">grams (g)</option><option value="ml">millilitres (ml)</option></select></label>
       </div>
       <details class="more" id="packMore">
         <summary>Ate part of a pack?</summary>
         <div class="pack">
           <span>I ate</span><input id="pN" type="number" min="0" step="any" inputmode="decimal" aria-label="Number eaten">
           <span>of</span><input id="pM" type="number" min="0" step="any" inputmode="decimal" aria-label="Number in pack">
-          <span>from a</span><input class="w" id="pG" type="number" min="0" step="any" inputmode="decimal" aria-label="Pack weight in grams"><span>g pack</span>
+          <span>from a</span><input class="w" id="pG" type="number" min="0" step="any" inputmode="decimal" aria-label="Pack weight in grams"><span id="pUnit">g pack</span>
         </div>
       </details>
       <details class="more" id="nutMore">
@@ -610,7 +611,7 @@
     for (const m of MEALS) {
       const items = d.foods.filter(f => f.meal === m.k);
       meals.append(section(m.label, items, d.foods, () => openFood(m.k), `Add to ${m.label}`, f =>
-        [f.grams ? `${r1(f.grams)} g` : null, `P ${r1(f.protein || 0)}  C ${r1(f.carbs || 0)}  F ${r1(f.fat || 0)}`].filter(Boolean).join(' · ')));
+        [f.grams ? `${r1(f.grams)} ${f.unit === 'ml' ? 'ml' : 'g'}` : null, `P ${r1(f.protein || 0)}  C ${r1(f.carbs || 0)}  F ${r1(f.fat || 0)}`].filter(Boolean).join(' · ')));
     }
     meals.append(section('Exercise', d.burns, d.burns, () => { $('burnForm').reset(); $('burnSheet').showModal(); }, 'Add exercise', () => null, '−'));
 
@@ -736,15 +737,22 @@
     $('fAdd').textContent = kcal ? `Add ${fmt(kcal * factor())} kcal` : 'Add food';
   };
 
+  const syncUnit = () => {
+    const u = $('fUnit').value;
+    $('fBasis').querySelector('[value="100"]').textContent = `per 100 ${u}`;
+    $('pUnit').textContent = `${u} pack`;
+  };
+  $('fUnit').addEventListener('change', syncUnit);
+
   function openFood(m) {
-    $('foodForm').reset(); $('packMore').open = false; $('nutMore').open = false; $('foodMsg').textContent = '';
+    $('foodForm').reset(); syncUnit(); $('packMore').open = false; $('nutMore').open = false; $('foodMsg').textContent = '';
     setMeal(m || mealNow());
     const rec = $('recent'); rec.replaceChildren();
     for (const f of recentFoods()) {
       const c = el('button', 'chip'); c.type = 'button';
-      c.append(el('div', null, f.name), el('span', null, `${fmt(f.kcal)} kcal${f.grams ? ` · ${r1(f.grams)} g` : ''}`));
+      c.append(el('div', null, f.name), el('span', null, `${fmt(f.kcal)} kcal${f.grams ? ` · ${r1(f.grams)} ${f.unit === 'ml' ? 'ml' : 'g'}` : ''}`));
       c.onclick = () => {
-        $('fName').value = f.name; $('fBasis').value = 'total'; $('fAmt').value = f.grams ? r1(f.grams) : ''; $('fKcal').value = r1(f.kcal);
+        $('fName').value = f.name; $('fBasis').value = 'total'; $('fUnit').value = f.unit === 'ml' ? 'ml' : 'g'; syncUnit(); $('fAmt').value = f.grams ? r1(f.grams) : ''; $('fKcal').value = r1(f.kcal);
         document.querySelectorAll('[data-n]').forEach(i => { i.value = f[i.dataset.n] ? r1(f[i.dataset.n]) : ''; });
         $('pN').value = $('pM').value = $('pG').value = '';
         $('foodMsg').textContent = 'Filled in from last time.'; preview();
@@ -761,7 +769,7 @@
     const pn = num($('pN').value), pm = num($('pM').value), pg = num($('pG').value);
     if (!pn || !pm) return;
     if ($('fBasis').value === '100') {
-      if (pg) { $('fAmt').value = r1(pg * pn / pm); $('foodMsg').textContent = `That's ${r1(pg * pn / pm)} g.`; }
+      if (pg) { $('fAmt').value = r1(pg * pn / pm); $('foodMsg').textContent = `That's ${r1(pg * pn / pm)} ${$('fUnit').value}.`; }
       else $('foodMsg').textContent = 'Add the pack weight so your share can be worked out.';
     } else $('foodMsg').textContent = `Logging ${r1(pn / pm * 100)}% of the values entered.`;
   };
@@ -773,9 +781,9 @@
     const amt = num($('fAmt').value), per100 = $('fBasis').value === '100';
     const pn = num($('pN').value), pm = num($('pM').value);
     if (per100 && pn && pm && !num($('pG').value)) { $('packMore').open = true; $('foodMsg').textContent = 'Add the pack weight so your share can be worked out.'; $('pG').focus(); return; }
-    if (per100 && !amt) { $('foodMsg').textContent = 'Enter how much you ate in grams.'; $('fAmt').focus(); return; }
+    if (per100 && !amt) { $('foodMsg').textContent = `Enter how much you had in ${$('fUnit').value}.`; $('fAmt').focus(); return; }
     const k = factor();
-    const food = { name: $('fName').value.trim() || 'Food', meal, grams: per100 ? amt : amt * k, kcal: num($('fKcal').value) * k };
+    const food = { name: $('fName').value.trim() || 'Food', meal, unit: $('fUnit').value === 'ml' ? 'ml' : 'g', grams: per100 ? amt : amt * k, kcal: num($('fKcal').value) * k };
     document.querySelectorAll('[data-n]').forEach(i => food[i.dataset.n] = num(i.value) * k);
     day().foods.push(food); save(); $('foodSheet').close(); render();
   };
@@ -839,9 +847,10 @@
     const mult = { kg: 1000, g: 1, l: 1000, cl: 10, ml: 1 };
     const unit = '(kg|g|ml|cl|l)(?![a-z])';
     let m = t.match(new RegExp('(\\d+)\\s*[x×*]\\s*(\\d+(?:\\.\\d+)?)\\s*' + unit));
-    if (m) return { count: +m[1], grams: r1(+m[1] * +m[2] * mult[m[3]]) };
+    const vol = u => u === 'ml' || u === 'cl' || u === 'l';
+    if (m) return { count: +m[1], grams: r1(+m[1] * +m[2] * mult[m[3]]), liquid: vol(m[3]) };
     m = t.match(new RegExp('(\\d+(?:\\.\\d+)?)\\s*' + unit));
-    return m ? { grams: r1(+m[1] * mult[m[2]]) } : {};
+    return m ? { grams: r1(+m[1] * mult[m[2]]), liquid: vol(m[2]) } : {};
   }
 
   async function lookup(code) {
@@ -849,7 +858,7 @@
     if (!/^\d{6,14}$/.test(code)) { busy = false; return; }
     $('scanMsg').textContent = `Looking up ${code}…`;
     try {
-      const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,brands,nutriments,serving_quantity,product_quantity,quantity`);
+      const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,brands,nutriments,serving_quantity,serving_quantity_unit,serving_size,product_quantity,product_quantity_unit,quantity`);
       const data = await res.json();
       if (data.status !== 1 || !data.product) throw new Error('missing');
       const p = data.product, n = p.nutriments || {};
@@ -859,6 +868,9 @@
       const serving = num(p.serving_quantity);
       $('fAmt').value = serving || 100;
       const pack = parsePack(p.quantity);
+      const isVol = v => /^(ml|cl|l)$/i.test(String(v || '').trim());
+      const unit = isVol(p.serving_quantity_unit) || isVol(p.product_quantity_unit) || pack.liquid || parsePack(p.serving_size).liquid ? 'ml' : 'g';
+      $('fUnit').value = unit; syncUnit();
       $('pN').value = ''; $('pM').value = pack.count || ''; $('pG').value = num(p.product_quantity) || pack.grams || '';
       $('fKcal').value = kcal != null ? r1(kcal) : '';
       const map = { protein: 'proteins_100g', carbs: 'carbohydrates_100g', fat: 'fat_100g', fibre: 'fiber_100g', sugar: 'sugars_100g', satfat: 'saturated-fat_100g', salt: 'salt_100g' };
@@ -866,8 +878,8 @@
       dlg.close();
       $('packMore').open = !serving;
       $('foodMsg').textContent = kcal == null ? 'Found the product, but it has no calorie data. Fill it in from the label.'
-        : serving ? `Found it. One serving is ${r1(serving)} g; change the amount if you ate more or less.`
-        : 'Found it. Enter how many grams you ate, or use "Ate part of a pack?".';
+        : serving ? `Found it. One serving is ${r1(serving)} ${unit}; change the amount if you had more or less.`
+        : `Found it. Enter how many ${unit} you had, or use "Ate part of a pack?".`;
       preview();
       $('fAmt').focus(); $('fAmt').select();
     } catch (e) {
@@ -902,7 +914,7 @@
         if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
         const src = d.days[key] || {};
         clean.days[key] = {
-          foods: (Array.isArray(src.foods) ? src.foods : []).map(f => { const o = { name: str(f.name), meal: MEALS.some(m => m.k === f.meal) ? f.meal : 'snacks', grams: num(f.grams), kcal: num(f.kcal) }; NUTRIENTS.forEach(n => o[n.k] = num(f[n.k])); return o; }),
+          foods: (Array.isArray(src.foods) ? src.foods : []).map(f => { const o = { name: str(f.name), meal: MEALS.some(m => m.k === f.meal) ? f.meal : 'snacks', unit: f.unit === 'ml' ? 'ml' : 'g', grams: num(f.grams), kcal: num(f.kcal) }; NUTRIENTS.forEach(n => o[n.k] = num(f[n.k])); return o; }),
           burns: (Array.isArray(src.burns) ? src.burns : []).map(b => ({ name: str(b.name), kcal: num(b.kcal) })),
         };
       }
