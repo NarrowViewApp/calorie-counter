@@ -212,7 +212,19 @@
     </details>
   </section>
 
-  <footer>Everything is saved in this browser only. Estimates are a guide, not medical advice.</footer>
+  <!-- Data -->
+  <section class="card">
+    <h2>Your data</h2>
+    <p class="muted" style="margin-top:0">Saved automatically on this device every time you change something. <span id="saveState"></span></p>
+    <div class="row">
+      <button id="backupBtn">Download backup</button>
+      <button id="restoreBtn">Restore from backup</button>
+      <input type="file" id="restoreFile" accept="application/json,.json" hidden>
+    </div>
+    <p class="muted" id="dataMsg" style="margin-bottom:0"></p>
+  </section>
+
+  <footer>Estimates are a guide, not medical advice.</footer>
 </main>
 
 <dialog id="scanDlg">
@@ -250,7 +262,14 @@
   const STORE = 'calorie-counter-v1';
   let state = { profile: { sex: 'f', age: '', height: '', weight: '', activity: '1.375', goalWeight: '', goalDate: '', pmos: false, endo: false, eatBack: false }, custom: {}, days: {} };
   try { const s = JSON.parse(localStorage.getItem(STORE)); if (s) state = { ...state, ...s, profile: { ...state.profile, ...s.profile } }; } catch (e) {}
-  const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {} };
+  const save = () => {
+    const out = $('saveState');
+    try {
+      localStorage.setItem(STORE, JSON.stringify(state));
+      out.textContent = 'Last saved ' + new Date().toLocaleTimeString() + '.'; out.style.color = '';
+    } catch (e) { out.textContent = 'Could not save: this browser is blocking storage (private browsing?).'; out.style.color = 'var(--warn)'; }
+  };
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   let current = dayKey(new Date());
   const day = () => state.days[current] || (state.days[current] = { foods: [], burns: [] });
 
@@ -516,6 +535,43 @@
       setTimeout(() => { busy = false; }, 1500);
     }
   }
+
+  // ---------- backup / restore ----------
+  $('backupBtn').onclick = () => {
+    const blob = new Blob([JSON.stringify({ app: 'calorie-counter', version: 1, exported: new Date().toISOString(), data: state }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `calorie-counter-backup-${dayKey(new Date())}.json`;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    $('dataMsg').textContent = 'Backup downloaded. Keep the file somewhere safe, such as your cloud drive.';
+  };
+  $('restoreBtn').onclick = () => $('restoreFile').click();
+  $('restoreFile').onchange = async e => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    try {
+      const raw = JSON.parse(await file.text());
+      const d = raw && raw.app === 'calorie-counter' ? raw.data : null;
+      if (!d || typeof d.days !== 'object' || typeof d.profile !== 'object') throw new Error('bad');
+      const str = v => String(v == null ? '' : v).slice(0, 200);
+      const clean = { profile: { ...state.profile }, custom: {}, days: {} };
+      for (const k in state.profile) if (k in d.profile) clean.profile[k] = typeof state.profile[k] === 'boolean' ? !!d.profile[k] : str(d.profile[k]);
+      for (const k of ['kcal', ...NUTRIENTS.map(n => n.k)]) if (d.custom && d.custom[k]) clean.custom[k] = str(d.custom[k]);
+      for (const key in d.days) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
+        const src = d.days[key] || {};
+        clean.days[key] = {
+          foods: (Array.isArray(src.foods) ? src.foods : []).map(f => { const o = { name: str(f.name), grams: num(f.grams), kcal: num(f.kcal) }; NUTRIENTS.forEach(n => o[n.k] = num(f[n.k])); return o; }),
+          burns: (Array.isArray(src.burns) ? src.burns : []).map(b => ({ name: str(b.name), kcal: num(b.kcal) })),
+        };
+      }
+      const count = Object.values(clean.days).filter(x => x.foods.length || x.burns.length).length;
+      if (!confirm(`Replace everything on this device with the backup (${count} day${count === 1 ? '' : 's'} of entries${raw.exported ? ', saved ' + new Date(raw.exported).toLocaleDateString() : ''})?`)) return;
+      state = clean; save(); location.reload();
+    } catch (err) {
+      $('dataMsg').textContent = "That file isn't a Calorie Counter backup, so nothing was changed.";
+    }
+  };
 
   render();
 })();
