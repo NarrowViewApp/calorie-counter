@@ -19,6 +19,7 @@
   :root {
     --bg: #F2EEE6; --card: #FFFCF6; --ink: #191816; --muted: #7A766D; --line: #E5DFD3; --field: #F0EBE1;
     --accent: #1F7A4D; --on-accent: #FFFFFF; --accent-soft: #DCEBDD;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac;
     --carb: #D9912B; --protein: #C8553D; --fat: #3F74C9; --burn: #D9662B; --over: #C93A2B; --warn-soft: #F8E3D6;
     --display: "Bricolage Grotesque", ui-rounded, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
@@ -26,12 +27,14 @@
     :root:not([data-mode=light]) {
       --bg: #100F0E; --card: #1B1A18; --ink: #F3EFE8; --muted: #9A958B; --line: #2C2A26; --field: #262421;
       --accent: #C5F25C; --on-accent: #14170A; --accent-soft: #27311A;
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b;
       --carb: #F0B24F; --protein: #F08468; --fat: #7CA6F2; --burn: #F59A57; --over: #FF6B5A; --warn-soft: #3A2318;
     }
   }
   :root[data-mode=dark] {
       --bg: #100F0E; --card: #1B1A18; --ink: #F3EFE8; --muted: #9A958B; --line: #2C2A26; --field: #262421;
       --accent: #C5F25C; --on-accent: #14170A; --accent-soft: #27311A;
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b;
       --carb: #F0B24F; --protein: #F08468; --fat: #7CA6F2; --burn: #F59A57; --over: #FF6B5A; --warn-soft: #3A2318;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -94,6 +97,26 @@
   .stepper { display: grid; grid-template-columns: 56px 1fr 56px; gap: 10px; align-items: center; }
   .stepper button { height: 56px; border-radius: 18px; background: var(--field); font-size: 26px; line-height: 1; }
   .stepper input { height: 72px; border: 0; border-radius: 18px; background: var(--field); text-align: center; font: 800 34px var(--display); color: var(--ink); width: 100%; min-width: 0; }
+
+  #wChart { padding: 0 14px 12px; }
+  #wChart svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+  #wChart text { font-size: 10px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+  #wChart text.strong { fill: var(--ink); font-weight: 700; font-size: 11px; }
+  .wcap { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-top: 6px; padding: 0 4px; }
+  .wcap b { color: var(--ink); font-weight: 600; }
+  .key { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; }
+  .key i { width: 16px; height: 0; border-top: 2px solid var(--accent); }
+  .key.plan i { border-top: 2px dashed var(--muted); opacity: .6; }
+  .macro, .nbtn { display: block; width: 100%; text-align: left; }
+  .ring { cursor: pointer; }
+  #nutChart { display: grid; place-items: center; padding: 4px 0 14px; }
+  #nutChart svg { width: 210px; height: 210px; }
+  #nutChart circle { transition: opacity .2s; cursor: pointer; }
+  .leg { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 0; border-top: 1px solid var(--line); text-align: left; }
+  .leg i { width: 12px; height: 12px; border-radius: 4px; flex: none; }
+  .leg .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .leg .pc { color: var(--muted); width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
+  .leg.dim { opacity: .45; }
 
   /* hero */
   .hero { padding: 20px 18px 18px; }
@@ -263,15 +286,19 @@
       <div class="macros" id="macros"></div>
     </section>
 
-    <section class="card weight">
-      <div><div class="eyebrow">Weight</div><b id="wNow">Not set</b><span class="small muted" id="wSub"></span></div>
-      <button class="btn quiet" id="wBtn">Update</button>
+    <section class="card">
+      <div class="weight">
+        <div><div class="eyebrow">Weight</div><b id="wNow">Not set</b><span class="small muted" id="wSub"></span></div>
+        <button class="btn quiet" id="wBtn">Update</button>
+      </div>
+      <div id="wChart"></div>
     </section>
 
     <div id="meals"></div>
 
     <section class="card nutri">
       <h2>Nutrients</h2>
+      <p class="small muted" style="margin:-8px 0 2px">Tap any nutrient, or the calorie ring, to see where it came from.</p>
       <div id="nutrients"></div>
     </section>
   </section>
@@ -402,6 +429,16 @@
       <div class="g2"><label class="f">Calories burned<input id="bKcal" type="number" min="0" step="any" inputmode="decimal" required placeholder="kcal"></label></div>
       <div class="sticky"><button class="btn block" type="submit">Add exercise</button></div>
     </form>
+  </div>
+</dialog>
+
+<!-- ================= Nutrient breakdown sheet ================= -->
+<dialog class="sheet" id="nutSheet">
+  <div class="sheet-in">
+    <div class="grab"></div>
+    <div class="sheet-head"><div><h2 id="nutTitle"></h2><div class="small muted" id="nutSub"></div></div><button class="x" data-close aria-label="Close">×</button></div>
+    <div id="nutChart"></div>
+    <div id="nutList"></div>
   </div>
 </dialog>
 
@@ -589,6 +626,7 @@
       if (ch) bits.push(`${ch < 0 ? 'down' : 'up'} ${Math.abs(ch)} kg since ${parseDay(log[0]).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`);
     }
     $('wSub').textContent = bits.join(' · ');
+    weightChart();
 
     const total = k => d.foods.reduce((s, f) => s + (f[k] || 0), 0);
     const macros = $('macros'); macros.replaceChildren();
@@ -598,7 +636,7 @@
       const bar = el('div', 'track'), fill = el('i'); fill.style.width = pct; bar.append(fill);
       if (n.macro) {
         fill.style.background = n.color;
-        const m = el('div', 'macro'), val = el('div', 'val');
+        const m = el('button', 'macro'), val = el('div', 'val'); m.onclick = () => openNut(n.k); m.setAttribute('aria-label', `${n.label}: see where it came from`);
         val.append(el('b', null, fmt(have)), el('span', 'muted', ` / ${t[n.k]} g`));
         m.append(el('div', 'name', n.label), bar, val); macros.append(m);
       } else {
@@ -606,7 +644,7 @@
         if (over) fill.style.background = 'var(--over)';
         const row = el('div', 'nrow' + (over ? ' over' : ''));
         row.append(el('span', null, n.label), el('span', null, `${r1(have)} of ${n.limit ? 'max ' : ''}${t[n.k]} ${n.unit}`));
-        nutrients.append(row, bar);
+        const nb = el('button', 'nbtn'); nb.onclick = () => openNut(n.k); nb.append(row, bar); nutrients.append(nb);
       }
     }
 
@@ -694,7 +732,121 @@
     i.addEventListener(isCheck || i.tagName === 'SELECT' ? 'change' : 'input', () => { state.profile[k] = isCheck ? i.checked : i.value; save(); render(); });
   });
 
+  // ---------- charts ----------
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const sv = (tag, attrs, text) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+  const shortDate = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+
+  // Donut of where a nutrient came from today: top five foods, the rest folded into "Other".
+  const SERIES = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)'];
+  function openNut(k) {
+    const meta = k === 'kcal' ? { label: 'Calories', unit: 'kcal' } : NUTRIENTS.find(n => n.k === k);
+    const show = v => k === 'kcal' ? fmt(v) : String(r1(v));
+    const { t } = targets();
+    const by = new Map();
+    day().foods.forEach(f => { const v = f[k] || 0; if (v > 0) by.set(f.name, (by.get(f.name) || 0) + v); });
+    let items = [...by].map(([name, v]) => ({ name, v })).sort((a, b) => b.v - a.v);
+    const total = items.reduce((sum, i) => sum + i.v, 0);
+    if (items.length > 5) {
+      const rest = items.slice(5); items = items.slice(0, 5);
+      items.push({ name: `Other (${rest.length} more)`, v: rest.reduce((sum, i) => sum + i.v, 0), other: true });
+    }
+    items.forEach((it, i) => { it.color = it.other ? 'var(--muted)' : SERIES[i]; });
+    $('nutTitle').textContent = meta.label;
+    $('nutSub').textContent = `${show(total)} of ${meta.limit ? 'max ' : ''}${fmt(t[k])} ${meta.unit} today`;
+    const box = $('nutChart'), list = $('nutList'); box.replaceChildren(); list.replaceChildren();
+    if (!total) { box.append(el('p', 'muted', 'Nothing logged for this yet today.')); $('nutSheet').showModal(); return; }
+
+    const R = 74, C = 2 * Math.PI * R, gap = items.length > 1 ? 3 : 0;
+    const svg = sv('svg', { viewBox: '0 0 200 200', role: 'img', 'aria-label': `${meta.label} by food` });
+    const big = sv('text', { x: 100, y: 100, 'text-anchor': 'middle', style: 'font: 800 30px var(--display); fill: var(--ink); letter-spacing: -0.03em' });
+    const small = sv('text', { x: 100, y: 120, 'text-anchor': 'middle', style: 'font: 600 11px system-ui, sans-serif; fill: var(--muted)' });
+    let off = 0, focused = null;
+    const setCenter = () => {
+      big.textContent = focused ? `${Math.round(focused.v / total * 100)}%` : show(total);
+      small.textContent = focused ? (focused.name.length > 20 ? focused.name.slice(0, 19) + '…' : focused.name) : meta.unit;
+      items.forEach(it => { const dim = focused && focused !== it; it.seg.style.opacity = dim ? .3 : 1; it.row.classList.toggle('dim', !!dim); });
+    };
+    const focus = it => { focused = focused === it ? null : it; setCenter(); };
+    for (const it of items) {
+      const len = it.v / total * C;
+      it.seg = sv('circle', { cx: 100, cy: 100, r: R, fill: 'none', 'stroke-width': 28, 'stroke-dasharray': `${Math.max(len - gap, 1)} ${C}`, 'stroke-dashoffset': -off, transform: 'rotate(-90 100 100)', style: `stroke: ${it.color}` });
+      off += len;
+      it.seg.onclick = () => focus(it);
+      svg.append(it.seg);
+      it.row = el('button', 'leg'); const sw = el('i'); sw.style.background = it.color;
+      it.row.append(sw, el('span', 'nm', it.name), el('span', null, `${show(it.v)} ${meta.unit}`), el('span', 'pc', `${Math.round(it.v / total * 100)}%`));
+      it.row.onclick = () => focus(it);
+      list.append(it.row);
+    }
+    svg.append(big, small); box.append(svg); setCenter();
+    $('nutSheet').showModal();
+  }
+  $('ring').onclick = () => openNut('kcal');
+
+  // Weight over time, with a faded dashed line from where you started to your goal.
+  function weightChart() {
+    const box = $('wChart'); box.replaceChildren();
+    const p = state.profile, w = num(p.weight), gw = num(p.goalWeight), today = todayKey();
+    if (!w) return;
+    const T = key => parseDay(key).getTime();
+    let pts = Object.keys(state.weights || {}).sort().map(key => ({ t: T(key), v: num(state.weights[key]) })).filter(q => q.v);
+    if (!pts.length) pts = [{ t: T(today), v: w }];
+    const start = pts[0], last = pts[pts.length - 1];
+    const hasPlan = !!gw && /^\d{4}-\d{2}-\d{2}$/.test(p.goalDate || '') && T(p.goalDate) > start.t;
+    if (pts.length < 2 && !hasPlan) return;
+    const tGoal = hasPlan ? T(p.goalDate) : 0;
+    const t0 = start.t, t1 = Math.max(last.t, tGoal, t0 + 14 * 864e5);
+    const vals = pts.map(q => q.v).concat(hasPlan ? [gw] : []);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    const pad = Math.max((hi - lo) * .18, .6); lo -= pad; hi += pad;
+    const W = 320, H = 150, L = 32, R = 14, TP = 16, B = 22;
+    const x = t => L + (t - t0) / (t1 - t0) * (W - L - R), y = v => TP + (hi - v) / (hi - lo) * (H - TP - B);
+    const planAt = t => start.v + (gw - start.v) * Math.min(1, Math.max(0, (t - t0) / (tGoal - t0)));
+    const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Your weight over time compared with your plan' });
+    for (const v of [hi - pad, (hi + lo) / 2, lo + pad]) {
+      svg.append(sv('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), style: 'stroke: var(--line); stroke-width: 1' }));
+      svg.append(sv('text', { x: L - 6, y: y(v) + 3.5, 'text-anchor': 'end' }, r1(v)));
+    }
+    svg.append(sv('text', { x: L, y: H - 5 }, shortDate(t0)));
+    svg.append(sv('text', { x: W - R, y: H - 5, 'text-anchor': 'end' }, shortDate(t1)));
+    if (hasPlan) {
+      svg.append(sv('line', { x1: x(t0), y1: y(start.v), x2: x(tGoal), y2: y(gw), style: 'stroke: var(--muted); stroke-width: 2; stroke-dasharray: 5 5; stroke-linecap: round; opacity: .5' }));
+      svg.append(sv('text', { x: x(tGoal) - 2, y: y(gw) + (gw <= start.v ? -7 : 14), 'text-anchor': 'end' }, `Goal ${r1(gw)}`));
+    }
+    if (pts.length > 1) svg.append(sv('polyline', { points: pts.map(q => `${x(q.t).toFixed(1)},${y(q.v).toFixed(1)}`).join(' '), fill: 'none', style: 'stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round' }));
+    const dotStyle = 'fill: var(--accent); stroke: var(--solid); stroke-width: 2';
+    (pts.length <= 40 ? pts : [last]).forEach(q => svg.append(sv('circle', { cx: x(q.t), cy: y(q.v), r: 4, style: dotStyle })));
+    const lx = x(last.t);
+    svg.append(sv('text', { x: Math.min(Math.max(lx, L + 14), W - R - 14), y: y(last.v) - 9, 'text-anchor': 'middle', class: 'strong' }, r1(last.v)));
+    const hi_dot = sv('circle', { r: 6.5, style: dotStyle + '; display: none' }); svg.append(hi_dot);
+
+    const cap = el('div', 'wcap'), status = el('span'), keys = el('span');
+    const k1 = el('span', 'key'); k1.append(el('i'), 'You'); keys.append(k1);
+    if (hasPlan) { const k2 = el('span', 'key plan'); k2.append(el('i'), 'Plan'); keys.append(k2); }
+    const base = () => {
+      status.replaceChildren();
+      if (!hasPlan) { status.textContent = 'Set a goal weight and date to see your plan line.'; return; }
+      const diff = r1(w - planAt(T(today))), dir = Math.sign(gw - start.v) || -1;
+      const b = el('b', null, Math.abs(diff) < .2 ? 'On track' : `${Math.abs(diff)} kg ${diff * dir > 0 ? 'ahead of' : 'behind'} plan`);
+      status.append(b, Math.abs(diff) < .2 ? ' with your plan' : ` (plan today: ${r1(planAt(T(today)))} kg)`);
+    };
+    const probe = e => {
+      const rect = svg.getBoundingClientRect(), px = (e.clientX - rect.left) / rect.width * W;
+      const q = pts.reduce((a, c) => Math.abs(x(c.t) - px) < Math.abs(x(a.t) - px) ? c : a);
+      hi_dot.setAttribute('cx', x(q.t)); hi_dot.setAttribute('cy', y(q.v)); hi_dot.style.display = '';
+      status.replaceChildren(el('b', null, `${shortDate(q.t)}: ${r1(q.v)} kg`), hasPlan ? ` (plan ${r1(planAt(q.t))} kg)` : '');
+    };
+    svg.addEventListener('pointermove', probe); svg.addEventListener('pointerdown', probe);
+    svg.addEventListener('pointerleave', () => { hi_dot.style.display = 'none'; base(); });
+    base(); cap.append(status, keys); box.append(svg, cap);
+  }
+
   // ---------- weight ----------
+  document.querySelector('[data-p=weight]').addEventListener('change', e => {
+    const v = r1(num(e.target.value));
+    if (v >= 30 && v <= 400) { if (!state.weights) state.weights = {}; state.weights[todayKey()] = v; save(); render(); }
+  });
   $('wBtn').onclick = () => { $('wInput').value = num(state.profile.weight) || ''; $('weightSheet').showModal(); };
   const nudge = d => { const v = num($('wInput').value) || num(state.profile.weight) || 70; $('wInput').value = r1(Math.max(30, v + d)); };
   $('wDown').onclick = () => nudge(-0.1);
@@ -944,12 +1096,14 @@
       '--ink': hsl(base, 20 * k, 95), '--muted': hsl(base, 12 * k, 74), '--line': hsl(base, 20 * k, 85, .14), '--field': hsl(base, 20 * k, 85, .1),
       '--accent': grey ? hsl(0, 0, 92) : hsl(acc, 85, 68), '--on-accent': hsl(acc, 40 * k, 10), '--accent-soft': hsl(acc, 60 * k, 50, .28),
       '--scrim': hsl(base, 25 * k, 7, p.dark ? .5 : .68),
+      '--s1': '#338ced', '--s2': '#e76624', '--s3': '#00a888', '--s4': '#d28e05', '--s5': '#e24d8b',
       '--carb': '#F0B24F', '--protein': '#F08468', '--fat': '#7CA6F2', '--burn': '#F59A57', '--over': '#FF6B5A', '--warn-soft': '#3A2318',
     } : {
       '--bg': hsl(base, 30 * k, 93), '--card': hsl(base, 40 * k, 98, .78), '--solid': hsl(base, 40 * k, 97),
       '--ink': hsl(base, 25 * k, 10), '--muted': hsl(base, 10 * k, 34), '--line': hsl(base, 20 * k, 20, .12), '--field': hsl(base, 20 * k, 20, .07),
       '--accent': grey ? hsl(0, 0, 14) : hsl(acc, 70, 32), '--on-accent': '#FFFFFF', '--accent-soft': hsl(acc, 60 * k, 45, .2),
       '--scrim': hsl(base, 30 * k, 93, p.dark ? .68 : .45),
+      '--s1': '#257de0', '--s2': '#f47230', '--s3': '#00b894', '--s4': '#f2a600', '--s5': '#ee7fac',
       '--carb': '#D9912B', '--protein': '#C8553D', '--fat': '#3F74C9', '--burn': '#D9662B', '--over': '#C93A2B', '--warn-soft': '#F8E3D6',
     };
   }
